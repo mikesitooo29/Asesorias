@@ -1,88 +1,109 @@
 import React, { useState } from 'react';
-import { LogOut, Menu, ChevronLeft, ChevronRight } from 'lucide-react';
+import { LogOut, Menu, X, User } from 'lucide-react'; // Agregamos X para cerrar
 import { useNavigate } from 'react-router-dom';
 
 const SidebarLayout = ({ children, title, userName, menuItems, activeTab, setActiveTab }) => {
-  const [expanded, setExpanded] = useState(true); // Estado: Abierto o Cerrado
+  const [isMobileOpen, setIsMobileOpen] = useState(false); // Estado para móvil
   const navigate = useNavigate();
 
   return (
-    <div className="flex h-screen bg-gray-100 overflow-hidden font-sans">
+    <div className="flex h-screen bg-gray-100 font-sans">
       
+      {/* --- OVERLAY OSCURO (Solo Móvil) --- */}
+      {/* Si el menú está abierto en móvil, oscurecemos el fondo */}
+      {isMobileOpen && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 z-20 md:hidden"
+          onClick={() => setIsMobileOpen(false)}
+        ></div>
+      )}
+
       {/* --- SIDEBAR (Barra Lateral) --- */}
       <aside 
-        className={`bg-primary text-white flex flex-col transition-all duration-300 shadow-xl ${
-          expanded ? 'w-64' : 'w-20'
-        }`}
+        className={`
+          fixed inset-y-0 left-0 z-30 w-64 bg-primary text-white shadow-xl transform transition-transform duration-300 ease-in-out
+          md:translate-x-0 md:static md:inset-0 
+          ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}
+        `}
       >
         {/* Header del Sidebar */}
-        <div className="p-4 flex items-center justify-between border-b border-blue-800">
-          <span className={`font-bold text-lg overflow-hidden whitespace-nowrap transition-all ${expanded ? 'w-auto' : 'w-0'}`}>
-            Tutorías Tec
-          </span>
-          <button onClick={() => setExpanded(!expanded)} className="p-1.5 rounded-lg hover:bg-primary-dark transition">
-            {expanded ? <ChevronLeft /> : <Menu />}
+        <div className="p-4 flex items-center justify-between border-b border-white/10 h-16">
+          <span className="font-bold text-xl tracking-wide">Mentor TEC</span>
+          {/* Botón cerrar solo visible en móvil */}
+          <button onClick={() => setIsMobileOpen(false)} className="md:hidden p-1 hover:bg-white/10 rounded">
+            <X size={24} />
           </button>
         </div>
 
         {/* Lista de Menú */}
-        <ul className="flex-1 px-3 py-4 space-y-2 overflow-y-auto">
+        <nav className="flex-1 px-3 py-6 space-y-2 overflow-y-auto">
           {menuItems.map((item) => (
-            <li key={item.id}>
-              <button
-                onClick={() => setActiveTab(item.id)}
-                className={`relative flex items-center w-full py-3 px-3 my-1 font-medium rounded-md cursor-pointer transition-colors group
-                  ${activeTab === item.id 
-                    ? 'bg-gradient-to-tr from-green-500 to-green-400 text-white shadow-md' 
-                    : 'hover:bg-primary-light text-gray-300 hover:text-white'
-                  }`}
-              >
-                <div className="flex items-center justify-center min-w-[24px]">
-                    {item.icon}
-                </div>
-                <span className={`overflow-hidden transition-all duration-300 ml-3 whitespace-nowrap ${expanded ? 'w-52' : 'w-0'}`}>
-                  {item.label}
-                </span>
-                
-                {/* Tooltip cuando está cerrado */}
-                {!expanded && (
-                  <div className={`absolute left-full rounded-md px-2 py-1 ml-6 bg-primary-dark text-white text-sm invisible opacity-0 -translate-x-3 transition-all group-hover:visible group-hover:opacity-100 group-hover:translate-x-0`}>
-                    {item.label}
-                  </div>
-                )}
-              </button>
-            </li>
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveTab(item.id);
+                setIsMobileOpen(false); // Cerrar menú al hacer clic en móvil
+              }}
+              className={`flex items-center w-full px-4 py-3 rounded-lg transition-all duration-200 group
+                ${activeTab === item.id 
+                  ? 'bg-white text-primary font-bold shadow-md' 
+                  : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                }`}
+            >
+              <div className={`mr-3 ${activeTab === item.id ? 'text-primary' : 'text-gray-400 group-hover:text-white'}`}>
+                  {item.icon}
+              </div>
+              <span className="text-sm">{item.label}</span>
+            </button>
           ))}
-        </ul>
+        </nav>
 
         {/* Footer del Sidebar (Usuario) */}
-        <div className="border-t border-blue-800 p-3">
+        <div className="p-4 border-t border-white/10 bg-black/20">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-green-500 flex items-center justify-center text-white font-bold text-lg shadow">
-              {userName?.charAt(0).toUpperCase()}
+            <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white border border-white/20">
+              <User size={20} />
             </div>
-            <div className={`flex justify-between items-center overflow-hidden transition-all ${expanded ? 'w-40' : 'w-0'}`}>
-              <div className="leading-4">
-                <h4 className="font-semibold text-sm">{userName}</h4>
-                <span className="text-xs text-gray-400">Admin</span>
-              </div>
-              <button onClick={() => navigate('/login')} title="Salir" className="hover:text-red-400 transition"><LogOut size={20}/></button>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">{userName}</p>
+              <p className="text-xs text-gray-400">Sesión Activa</p>
             </div>
+            <button onClick={() => navigate('/login')} className="p-2 hover:bg-red-500/20 hover:text-red-300 rounded-full transition">
+              <LogOut size={18}/>
+            </button>
           </div>
         </div>
       </aside>
 
       {/* --- CONTENIDO PRINCIPAL --- */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header Superior Simple */}
-        <header className="bg-white shadow-sm z-10 p-4 flex justify-between items-center">
-            <h2 className="text-xl font-bold text-gray-700">{title}</h2>
-            <div className="text-sm text-gray-500 italic">Sistema de Gestión Académica</div>
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        
+        {/* Header Superior (Móvil y Escritorio) */}
+        <header className="bg-white shadow-sm z-10 h-16 flex items-center justify-between px-4 md:px-8">
+            <div className="flex items-center gap-3">
+                {/* Botón Hamburguesa (Solo Móvil) */}
+                <button 
+                  onClick={() => setIsMobileOpen(true)}
+                  className="md:hidden p-2 -ml-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+                >
+                  <Menu size={24} />
+                </button>
+                <h2 className="text-lg md:text-xl font-bold text-gray-800 truncate">{title}</h2>
+            </div>
+            
+            {/* Logo o Badge pequeño a la derecha */}
+            <div className="hidden md:block">
+               <span className="text-xs font-semibold text-primary bg-blue-50 px-3 py-1 rounded-full border border-blue-100">
+                 Sistema de Gestión Académica
+               </span>
+            </div>
         </header>
 
-        {/* Área de Scroll */}
-        <main className="flex-1 overflow-x-hidden overflow-y-auto bg-gray-50 p-6">
-          {children}
+        {/* Área de Scroll del Contenido */}
+        <main className="flex-1 overflow-x-hidden overflow-y-auto bg-gray-50 p-4 md:p-8">
+          <div className="max-w-6xl mx-auto">
+             {children}
+          </div>
         </main>
       </div>
     </div>
