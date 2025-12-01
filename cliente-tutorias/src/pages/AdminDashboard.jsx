@@ -293,8 +293,8 @@ const AdminDashboard = () => {
                          {listaValidacion.map(t => (
                             <React.Fragment key={t._id}>
                                 <tr className="border-b hover:bg-gray-50 cursor-pointer" onClick={() => toggleExpandRow(t._id)}>
-                                   <td className="p-3 text-center">{expandedRow === t._id ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}</td>
-                                   <td className="p-3"><span className={`px-2 py-0.5 rounded text-xs font-bold ${t.tipoOrigen==='grupal'?'bg-blue-100 text-blue-700':'bg-yellow-100 text-yellow-700'}`}>{t.tipoOrigen==='grupal'?'Grupal':'1 a 1'}</span></td>
+                                   {/*td className="p-3 text-center">{expandedRow === t._id ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}</td>*/}
+                                   {/*<td className="p-3"><span className={`px-2 py-0.5 rounded text-xs font-bold ${t.tipoOrigen==='grupal'?'bg-blue-100 text-blue-700':'bg-yellow-100 text-yellow-700'}`}>{t.tipoOrigen==='grupal'?'Grupal':'1 a 1'}</span></td>*/}
                                    <td className="p-3 font-bold text-gray-800">{t.tema}</td>
                                    <td className="p-3 text-gray-600">{t.tutorNombre}</td>
                                    <td className="p-3 text-center">{t.constanciaAutorizada ? <span className="text-green-600 font-bold text-xs">Autorizada</span> : <span className="text-orange-500 font-bold text-xs">Pendiente</span>}</td>
