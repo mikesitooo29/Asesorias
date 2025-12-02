@@ -13,7 +13,7 @@ app.use(cors());
 app.use(express.json());
 
 // Conexión a MongoDB
-mongoose.connect('mongodb+srv://elsrg:7ihPx9EP66iE6hgB@cluster0.ldlpxdg.mongodb.net/?appName=Cluster0')
+mongoose.connect('mongodb+srv://mikesito:NxSOiVzgG5deFogO@cluster0.l4bqrev.mongodb.net/tutorias_db?appName=Cluster0')
   .then(() => console.log('✅ Conectado a MongoDB'))
   .catch(err => console.error('❌ Error de conexión:', err));
 
