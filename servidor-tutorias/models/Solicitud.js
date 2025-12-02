@@ -10,12 +10,17 @@ const SolicitudSchema = new mongoose.Schema({
   estado: { 
     type: String, 
     default: 'PENDIENTE', 
-    enum: ['PENDIENTE', 'ACEPTADA', 'FINALIZADA']
+    // IMPORTANTE: Agregar 'POR_CONFIRMAR' y 'RECHAZADA'
+    enum: ['PENDIENTE', 'POR_CONFIRMAR', 'ACEPTADA', 'RECHAZADA', 'FINALIZADA']
   },
   tutorNombre: { type: String, default: null },
   fechaSolicitud: { type: Date, default: Date.now },
   
-  // --- NUEVO CAMPO ---
+  // --- CAMPOS NUEVOS PARA LA PROPUESTA ---
+  fechaSesion: { type: String },
+  horaSesion: { type: String },
+  contactoTutor: { type: String },
+
   constanciaAutorizada: { type: Boolean, default: false } 
 });
 
