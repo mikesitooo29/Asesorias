@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import MainLayout from '../layouts/MainLayout';
-import { CheckCircle, Clock, Calendar, PlusCircle, Users, ChevronDown, ChevronUp, FileText, CheckSquare } from 'lucide-react';
+import { CheckCircle, Clock, Calendar, PlusCircle, Users, ChevronDown, ChevronUp, FileText, CheckSquare, Phone } from 'lucide-react';
 
 // --- IMPORTACIONES ROBUSTAS ---
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-// --- URL DE LA API (Detecta si es local o nube) ---
+// --- IMÁGENES PARA REPORTES (Asegúrate de tenerlas en src/assets) ---
+// Si no tienes las imágenes, el código igual funcionará (tiene un try-catch)
+import imgLogoTec from '../assets/logotec.png';
+import imgLogoSis from '../assets/logosistemas.png';
+
+// --- URL DE LA API ---
 const API_URL = import.meta.env.VITE_API_URL;
 
 const TutorDashboard = () => {
@@ -18,6 +23,10 @@ const TutorDashboard = () => {
   const [misTutorias, setMisTutorias] = useState([]);
   const [programadas, setProgramadas] = useState([]);
   const [formTutoria, setFormTutoria] = useState({ tema: '', fecha: '', hora: '', descripcion: '' });
+
+  // --- ESTADOS NUEVOS PARA NEGOCIACIÓN ---
+  const [respondingId, setRespondingId] = useState(null);
+  const [formRespuesta, setFormRespuesta] = useState({ fecha: '', hora: '', contacto: '' });
 
   // Estado para expandir la lista de alumnos
   const [expandedTutoria, setExpandedTutoria] = useState(null);
@@ -70,14 +79,31 @@ const TutorDashboard = () => {
     } catch (error) { console.error(error); }
   };
 
-  const handleAceptarSolicitud = async (id) => {
-    if (!window.confirm('¿Aceptar esta solicitud?')) return;
-    await fetch(`${API_URL}/api/solicitudes/${id}/aceptar`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tutorNombre: user.nombre })
-    });
-    fetchPendientes();
+  // --- NUEVA LÓGICA: RESPONDER SOLICITUD (En lugar de solo aceptar) ---
+  const iniciarRespuesta = (sol) => {
+    setRespondingId(sol._id);
+    // Sugerir fecha de hoy
+    const hoy = new Date().toISOString().split('T')[0];
+    setFormRespuesta({ fecha: hoy, hora: '12:00', contacto: '' });
+  };
+
+  const enviarRespuesta = async (e) => {
+    e.preventDefault();
+    try {
+        await fetch(`${API_URL}/api/solicitudes/${respondingId}/responder`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                tutorNombre: user.nombre,
+                fechaSesion: formRespuesta.fecha,
+                horaSesion: formRespuesta.hora,
+                contactoTutor: formRespuesta.contacto
+            })
+        });
+        alert("Propuesta enviada al alumno. Esperando confirmación.");
+        setRespondingId(null);
+        fetchPendientes();
+    } catch (error) { console.error(error); }
   };
 
   const toggleExpand = (id) => {
@@ -85,15 +111,23 @@ const TutorDashboard = () => {
     else setExpandedTutoria(id);
   };
 
-  // --- GENERAR PDF (ROBUSTO) ---
+  // --- GENERAR PDF CON LOGOS ---
   const downloadListaAsistencia = (tut) => {
     try {
         const doc = new jsPDF();
+        
+        // Intentar poner logos si existen
+        try {
+            const imgWidth = 25; const imgHeight = 25;
+            doc.addImage(imgLogoTec, 'PNG', 10, 10, imgWidth, imgHeight);
+            doc.addImage(imgLogoSis, 'PNG', 175, 10, imgWidth, imgHeight);
+        } catch(err) { console.warn("Logos no encontrados, generando sin imágenes."); }
+
         doc.setFontSize(16);
-        doc.text("TecNM - Lista de Asistencia", 14, 20);
+        doc.text("TecNM - Lista de Asistencia", 105, 25, { align: 'center' });
         doc.setFontSize(12);
-        doc.text(`Tutoría: ${tut.tema}`, 14, 30);
-        doc.text(`Tutor: ${tut.tutorNombre} | Fecha: ${tut.fecha}`, 14, 36);
+        doc.text(`Tutoría: ${tut.tema}`, 14, 45);
+        doc.text(`Tutor: ${tut.tutorNombre} | Fecha: ${tut.fecha}`, 14, 52);
 
         const listaAlumnos = tut.alumnos || [];
         
@@ -110,7 +144,7 @@ const TutorDashboard = () => {
         ]); 
         
         autoTable(doc, {
-          startY: 45,
+          startY: 60,
           head: [["#", "Alumno", "Matrícula", "Firma de Asistencia"]],
           body: rows,
           theme: 'grid',
@@ -124,16 +158,16 @@ const TutorDashboard = () => {
     }
   };
 
-  // --- FINALIZAR TUTORÍA (GRUPAL) ---
+  // --- FINALIZAR CLASE GRUPAL ---
   const handleFinalizar = async (id) => {
     if (!window.confirm('¿Marcar clase como FINALIZADA? Esto permitirá al Admin liberar constancias.')) return;
     await fetch(`${API_URL}/api/tutorias/${id}/finalizar`, { method: 'PUT' });
     fetchMisTutorias(); 
   };
 
-  // --- FINALIZAR SOLICITUD (1 a 1) ---
+  // --- FINALIZAR ASESORÍA INDIVIDUAL ---
   const handleFinalizarSolicitud = async (id) => {
-    if(!window.confirm('¿Marcar asesoría como FINALIZADA?')) return;
+    if (!window.confirm('¿Marcar asesoría como FINALIZADA?')) return;
     await fetch(`${API_URL}/api/solicitudes/${id}/finalizar`, { method: 'PUT' });
     fetchProgramadas(); 
   };
@@ -260,22 +294,55 @@ const TutorDashboard = () => {
         </div>
       )}
 
-      {/* 3. SOLICITUDES PENDIENTES */}
+      {/* 3. SOLICITUDES PENDIENTES (ACTUALIZADO CON NEGOCIACIÓN) */}
       {activeTab === 'pendientes' && (
         <div className="space-y-4">
           <h3 className="font-bold text-gray-700">Solicitudes de Alumnos</h3>
+          {solicitudesPendientes.length === 0 && <p className="text-gray-500">No hay solicitudes nuevas.</p>}
+          
           {solicitudesPendientes.map(sol => (
-            <div key={sol._id} className="bg-yellow-50 border border-yellow-200 p-4 rounded flex justify-between items-center">
-              <div>
-                <p className="font-bold text-gray-800">{sol.materia}: {sol.tema}</p>
-                <p className="text-sm text-gray-600">Alumno: {sol.alumnoNombre}</p>
-              </div>
-              <button onClick={() => handleAceptarSolicitud(sol._id)} className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">
-                Aceptar
-              </button>
+            <div key={sol._id} className="bg-white border border-l-4 border-l-yellow-400 p-4 rounded shadow-sm">
+               {/* Si estamos respondiendo ESTA solicitud, mostramos el formulario */}
+               {respondingId === sol._id ? (
+                   <form onSubmit={enviarRespuesta} className="bg-gray-50 p-3 rounded border border-blue-200">
+                       <h4 className="font-bold text-blue-800 mb-2 text-sm flex items-center gap-2"><Clock size={16}/> Proponer Horario y Contacto</h4>
+                       
+                       <div className="grid grid-cols-2 gap-2 mb-2">
+                           <div>
+                               <label className="text-xs font-bold text-gray-500">Fecha</label>
+                               <input required type="date" className="w-full border rounded p-1 text-sm" value={formRespuesta.fecha} onChange={e=>setFormRespuesta({...formRespuesta, fecha: e.target.value})}/>
+                           </div>
+                           <div>
+                               <label className="text-xs font-bold text-gray-500">Hora</label>
+                               <input required type="time" className="w-full border rounded p-1 text-sm" value={formRespuesta.hora} onChange={e=>setFormRespuesta({...formRespuesta, hora: e.target.value})}/>
+                           </div>
+                       </div>
+                       
+                       <div className="mb-3">
+                           <label className="text-xs font-bold text-gray-500 flex items-center gap-1"><Phone size={12}/> Teléfono / WhatsApp</label>
+                           <input required type="text" className="w-full border rounded p-1 text-sm" placeholder="Ej: 276 123 4567" value={formRespuesta.contacto} onChange={e=>setFormRespuesta({...formRespuesta, contacto: e.target.value})}/>
+                       </div>
+                       
+                       <div className="flex gap-2 justify-end">
+                           <button type="button" onClick={()=>setRespondingId(null)} className="text-xs text-gray-500 hover:text-gray-700 border px-2 rounded bg-white">Cancelar</button>
+                           <button type="submit" className="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700 shadow-sm">Enviar Propuesta</button>
+                       </div>
+                   </form>
+               ) : (
+                   // Vista normal de la tarjeta
+                   <div className="flex justify-between items-center">
+                       <div>
+                           <p className="font-bold text-gray-800">{sol.materia}: {sol.tema}</p>
+                           <p className="text-sm text-gray-600">Alumno: {sol.alumnoNombre} ({sol.semestre}° Sem)</p>
+                           <p className="text-xs text-gray-400 mt-1">"{sol.descripcion}"</p>
+                       </div>
+                       <button onClick={() => iniciarRespuesta(sol)} className="bg-green-600 text-white px-4 py-2 rounded text-sm hover:bg-green-700 shadow">
+                           Responder / Aceptar
+                       </button>
+                   </div>
+               )}
             </div>
           ))}
-          {solicitudesPendientes.length === 0 && <p className="text-gray-500">No hay solicitudes nuevas.</p>}
         </div>
       )}
 

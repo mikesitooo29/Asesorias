@@ -4,6 +4,10 @@ import { Users, BookOpen, Clock, FileText, Download, Award, UserPlus, Edit, Tras
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
+// Añadidos: logos para los PDFs (asegúrate que existan en assets)
+import imgLogoTec from '../assets/logotec.png';
+import imgLogoSis from '../assets/logosistemas.png';
+
 // --- IMPORTANTE: DEFINIR LA URL DE LA API ---
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -16,9 +20,10 @@ const AdminDashboard = () => {
   const [listaValidacion, setListaValidacion] = useState([]); 
   const [expandedRow, setExpandedRow] = useState(null);
 
-  const [form, setForm] = useState({ nombre: '', usuario: '', password: '', rol: 'Estudiante' });
+  // Reemplazar inicialización del formulario (rol en minúsculas)
+  const [form, setForm] = useState({ nombre: '', usuario: '', password: '', rol: 'estudiante' });
   const [editingId, setEditingId] = useState(null);
-
+  
   // --- CARGA DE DATOS ---
   const fetchData = async () => {
     try {
@@ -40,7 +45,8 @@ const AdminDashboard = () => {
         ...individuales.map(i => ({ ...i, tipoOrigen: 'individual' }))
       ];
       
-      setListaValidacion(listaCombinada.sort((a,b) => new Date(b.fecha) - new Date(a.fecha)));
+      // Usar fallback a fechaSolicitud si no existe 'fecha'
+      setListaValidacion(listaCombinada.sort((a,b) => new Date(b.fecha || b.fechaSolicitud) - new Date(a.fecha || a.fechaSolicitud)));
 
     } catch (error) { console.error(error); }
   };
@@ -102,31 +108,60 @@ const AdminDashboard = () => {
   };
 
   // --- PDF & EXPORT ---
+  // Reemplazar la función generateConstanciaIndividual por ésta que incluye logos
   const generateConstanciaIndividual = (item, alumnoNombre) => {
-    const doc = new jsPDF('l', 'mm', 'a4');
-    doc.setLineWidth(2); doc.setDrawColor(27, 57, 106); doc.rect(10, 10, 277, 190);
-    doc.setFontSize(22); doc.text("Instituto Tecnológico Nacional de México", 148, 40, { align: "center" });
-    doc.setFontSize(16); doc.text("Otorga la presente", 148, 55, { align: "center" });
-    doc.setFontSize(36); doc.setTextColor(27, 57, 106); doc.setFont("helvetica", "bold"); doc.text("CONSTANCIA", 148, 75, { align: "center" });
-    doc.setTextColor(0, 0, 0); doc.setFont("helvetica", "normal"); doc.setFontSize(14); doc.text("A el/la alumno(a):", 148, 95, { align: "center" });
-    doc.setFontSize(20); doc.setFont("helvetica", "bold"); doc.text(alumnoNombre, 148, 110, { align: "center" });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(14); doc.text(`Por haber acreditado la tutoría: "${item.tema}"`, 148, 130, { align: "center" });
-    const fechaStr = item.fecha || new Date(item.fechaSolicitud).toLocaleDateString();
-    doc.text(`Impartida por: ${item.tutorNombre} | Fecha: ${fechaStr}`, 148, 140, { align: "center" });
-    doc.text("_________________________", 220, 170, { align: "center" }); doc.text("Jefe de Carrera", 220, 175, { align: "center" });
-    doc.save(`Constancia_${alumnoNombre}.pdf`);
+    try {
+        const doc = new jsPDF('l', 'mm', 'a4'); // Horizontal
+        doc.setLineWidth(2); doc.setDrawColor(27, 57, 106); doc.rect(10, 10, 277, 190);
+
+        // Intentar agregar logos (no fallar si no están)
+        try {
+            const imgW = 25, imgH = 25;
+            doc.addImage(imgLogoTec, 'PNG', 15, 15, imgW, imgH);
+            doc.addImage(imgLogoSis, 'PNG', 260, 15, imgW, imgH);
+        } catch (e) { console.warn('No se pudieron añadir logos al PDF de constancia:', e); }
+
+        // Encabezado y contenido (mantener diseño existente)
+        doc.setFontSize(22); doc.text("Instituto Tecnológico Nacional de México", 148, 40, { align: "center" });
+        doc.setFontSize(16); doc.text("Otorga la presente", 148, 55, { align: "center" });
+        doc.setFontSize(36); doc.setTextColor(27, 57, 106); doc.setFont("helvetica", "bold"); doc.text("CONSTANCIA", 148, 75, { align: "center" });
+        doc.setTextColor(0, 0, 0); doc.setFont("helvetica", "normal"); doc.setFontSize(14); doc.text("A el/la alumno(a):", 148, 95, { align: "center" });
+        doc.setFontSize(20); doc.setFont("helvetica", "bold"); doc.text(alumnoNombre.toUpperCase(), 148, 110, { align: "center" });
+        doc.setFont("helvetica", "normal"); doc.setFontSize(14); doc.text(`Por haber acreditado la tutoría: "${item.tema}"`, 148, 130, { align: "center" });
+        const fechaStr = item.fecha || new Date(item.fechaSolicitud).toLocaleDateString();
+        doc.text(`Impartida por: ${item.tutorNombre} | Fecha: ${fechaStr}`, 148, 140, { align: "center" });
+
+        // Firmas
+        doc.text("_________________________", 70, 170, { align: "center" });
+        doc.setFontSize(10); doc.text("Firma del Tutor", 70, 175, { align: "center" });
+        doc.setFontSize(14); doc.text("_________________________", 220, 170, { align: "center" });
+        doc.setFontSize(10); doc.text("Jefe de Carrera", 220, 175, { align: "center" });
+
+        doc.save(`Constancia_${alumnoNombre}.pdf`);
+    } catch (e) {
+        console.error(e);
+        alert("Error generando constancia.");
+    }
   };
 
-  // --- AQUI ESTA LA CORRECCIÓN DE COLUMNAS ---
+  // Reemplazar exportToPDF para agregar logos al reporte general
   const exportToPDF = (title, data) => {
     if (!data || data.length === 0) return alert("No hay datos.");
     const doc = new jsPDF();
+
+    // Intentar insertar logos en el encabezado
+    try {
+        const imgW = 20, imgH = 20;
+        doc.addImage(imgLogoTec, 'PNG', 10, 10, imgW, imgH);
+        doc.addImage(imgLogoSis, 'PNG', 180, 10, imgW, imgH);
+    } catch (e) { console.warn('No se pudieron añadir logos al PDF de reporte:', e); }
+
     doc.setFontSize(18);
-    doc.text("Instituto Tecnologico Superior De Libres - Gestión de Tutorías", 14, 20);
-    doc.setFontSize(12);
-    doc.text(title, 14, 30);
+    doc.text("Instituto Tecnológico Superior de Libres", 105, 20, { align: 'center' });
+    doc.setFontSize(14);
+    doc.text(title.replace(/_/g, ' '), 105, 30, { align: 'center' });
     doc.setFontSize(10);
-    doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 14, 36);
+    doc.text(`Generado el: ${new Date().toLocaleDateString()}`, 105, 36, { align: 'center' });
     
     let columns = [];
     let rows = [];
@@ -135,10 +170,9 @@ const AdminDashboard = () => {
         columns = ["Nombre", "Usuario", "Rol"];
         rows = data.map(u => [u.nombre, u.usuario, u.rol]);
     } else {
-        // CORREGIDO: Columnas limpias, sin IDs
         columns = ["Fecha", "Materia", "Tema", "Alumno", "Tutor", "Estado"];
         rows = data.map(s => [
-            new Date(s.fechaSolicitud).toLocaleDateString(), // Fecha legible
+            new Date(s.fechaSolicitud).toLocaleDateString(),
             s.materia,
             s.tema,
             s.alumnoNombre,
@@ -148,7 +182,7 @@ const AdminDashboard = () => {
     }
     
     autoTable(doc, { 
-        startY: 40, 
+        startY: 45, 
         head: [columns], 
         body: rows,
         theme: 'grid',

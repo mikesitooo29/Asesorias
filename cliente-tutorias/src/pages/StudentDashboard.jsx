@@ -1,15 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import MainLayout from '../layouts/MainLayout';
-import { BookOpen, Bell, Clock, CheckCircle, XCircle, Award, PlusCircle, Users, Calendar, Download, FileText, CheckSquare } from 'lucide-react';
+import { BookOpen, Bell, Clock, CheckCircle, XCircle, Award, PlusCircle, Users, Calendar, Download, FileText, CheckSquare, Phone } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+
+// Añadidos: imágenes de logos para el certificado
+import imgLogoTec from '../assets/logotec.png';
+import imgLogoSis from '../assets/logosistemas.png';
 
 // --- IMPORTANTE: URL DE LA API ---
 const API_URL = import.meta.env.VITE_API_URL;
 
 const StudentDashboard = () => {
   const [activeTab, setActiveTab] = useState('solicitar'); 
-  const [mentorTab, setMentorTab] = useState('pendientes'); 
+  const [mentorTab, setMentorTab] = useState('pendientes'); // CORRECCIÓN: quitar espacio en setMentorTab
   
   const user = JSON.parse(localStorage.getItem('user')) || {}; 
   
@@ -23,6 +27,10 @@ const StudentDashboard = () => {
   const [misTutoriasCreadas, setMisTutoriasCreadas] = useState([]); 
   const [agendaMentor, setAgendaMentor] = useState([]); 
   const [formTutoria, setFormTutoria] = useState({ tema: '', fecha: '', hora: '', descripcion: '' });
+
+  // NUEVOS ESTADOS PARA NEGOCIACIÓN (MENTOR)
+  const [respondingId, setRespondingId] = useState(null);
+  const [formRespuesta, setFormRespuesta] = useState({ fecha: '', hora: '', contacto: '' });
 
   // --- CARGADORES DE DATOS ---
   const fetchDisponibles = async () => {
@@ -126,28 +134,33 @@ const StudentDashboard = () => {
     fetchDatosMentor();
   };
 
-  // --- GENERACIÓN DE PDF ---
+  // --- GENERACIÓN DE PDF (actualizadas para intentar incluir logos) ---
   const downloadListaMentor = (tut) => {
     try {
         const doc = new jsPDF();
-        doc.setFontSize(16);
-        doc.text("TecNM - Lista de Asistencia (Coyote Mentor)", 14, 20);
-        doc.setFontSize(12);
-        doc.text(`Tutoría: ${tut.tema}`, 14, 30);
-        doc.text(`Mentor: ${tut.tutorNombre || user.nombre}`, 14, 36);
+        try {
+             doc.addImage(imgLogoTec, 'PNG', 10, 10, 25, 25);
+             doc.addImage(imgLogoSis, 'PNG', 175, 10, 25, 25);
+        } catch(e){ /* ignora si la ruta/no es soportada por addImage */ }
         
-        const alumnos = tut.alumnos || [];
-        const rows = alumnos.map((a, i) => [i + 1, a.alumnoNombre || "S/N", ""]); 
+        doc.setFontSize(16);
+        doc.text("TecNM - Lista de Asistencia (Coyote Mentor)", 105, 25, { align: 'center' });
+        doc.setFontSize(12);
+        doc.text(`Tutoría: ${tut.tema}`, 14, 45);
+        doc.text(`Mentor: ${tut.tutorNombre || user.nombre}`, 14, 52);
+        
+        const rows = (tut.alumnos || []).map((a, i) => [i + 1, a.alumnoNombre || "S/N", ""]); 
         
         autoTable(doc, { 
-            startY: 45, 
+            startY: 60, 
             head: [["#", "Alumno", "Firma"]], 
             body: rows,
             theme: 'grid',
             headStyles: { fillColor: [128, 0, 128] }
         });
         
-        doc.save(`Lista_${tut.tema}.pdf`);
+        const safeTema = (tut.tema || 'Lista').replace(/[^a-z0-9_\-]/gi, '_');
+        doc.save(`Lista_${safeTema}.pdf`);
     } catch (error) {
         console.error(error);
         alert("Error al generar PDF.");
@@ -158,14 +171,93 @@ const StudentDashboard = () => {
     try {
         const doc = new jsPDF('l', 'mm', 'a4');
         doc.setLineWidth(2); doc.rect(10, 10, 277, 190);
+        try {
+             doc.addImage(imgLogoTec, 'PNG', 15, 15, 25, 25);
+             doc.addImage(imgLogoSis, 'PNG', 260, 15, 25, 25);
+        } catch(e){ /* logos opcionales */ }
+
         doc.setFontSize(22); doc.text("Instituto Tecnológico Nacional de México", 148, 40, { align: "center" });
         doc.setFontSize(30); doc.setTextColor(27, 57, 106); doc.text("CONSTANCIA", 148, 75, { align: "center" });
-        doc.setTextColor(0, 0, 0); doc.setFontSize(18); doc.text(user.nombre || "Alumno", 148, 105, { align: "center" });
-        doc.setFontSize(14); doc.text(`Tutoría acreditada: "${tut.tema}"`, 148, 125, { align: "center" });
-        doc.save(`Constancia_${tut.tema}.pdf`);
+        doc.setTextColor(0, 0, 0); doc.setFontSize(18); doc.text((user.nombre || "Alumno").toUpperCase(), 148, 105, { align: "center" });
+        doc.setFontSize(14); doc.text(`Tutoría acreditada: "${tut.tema || ''}"`, 148, 125, { align: "center" });
+
+        const safeTema = (tut.tema || 'Constancia').replace(/[^a-z0-9_\-]/gi, '_');
+        doc.save(`Constancia_${safeTema}.pdf`);
     } catch (error) {
-        console.error(error);
+        console.error('Error generando constancia:', error);
+        alert('Error al generar el certificado.');
     }
+  };
+
+  // ACCIONES DE CONFIRMACIÓN (Alumno)
+  const handleConfirmarPropuesta = async (id) => {
+    // Pregunta de confirmación extra para evitar aceptaciones accidentales
+    if (!window.confirm("¿Aceptar la propuesta del tutor?")) return;
+    try {
+      const res = await fetch(`${API_URL}/api/solicitudes/${id}/confirmar`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alumnoId: user.id || user._id, alumnoNombre: user.nombre })
+      });
+      if (res.ok) {
+        alert('Propuesta aceptada');
+        fetchMisSolicitudes();
+      } else {
+        const data = await res.json().catch(()=>({ message: 'Error al confirmar' }));
+        alert(data.message || 'No se pudo aceptar la propuesta');
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error al procesar la aceptación');
+    }
+  };
+
+  const handleRechazarPropuesta = async (id) => {
+    if (!window.confirm("¿Rechazar propuesta? La solicitud se cancelará.")) return;
+    try {
+      const res = await fetch(`${API_URL}/api/solicitudes/${id}/rechazar`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alumnoId: user.id || user._id })
+      });
+      if (res.ok) {
+        alert('Propuesta rechazada');
+        fetchMisSolicitudes();
+      } else {
+        const data = await res.json().catch(()=>({ message: 'Error al rechazar' }));
+        alert(data.message || 'No se pudo rechazar la propuesta');
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error al procesar el rechazo');
+    }
+  };
+
+  // Iniciar respuesta/negociación (mentor)
+  const iniciarRespuestaMentor = (sol) => {
+      setRespondingId(sol._id);
+      const hoy = new Date().toISOString().split('T')[0];
+      setFormRespuesta({ fecha: hoy, hora: '14:00', contacto: '' });
+  };
+
+  // Enviar propuesta/respuesta del mentor al alumno
+  const enviarRespuestaMentor = async (e) => {
+      e.preventDefault();
+      try {
+          await fetch(`${API_URL}/api/solicitudes/${respondingId}/responder`, {
+              method: 'PUT',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({
+                  tutorNombre: user.nombre,
+                  fechaSesion: formRespuesta.fecha,
+                  horaSesion: formRespuesta.hora,
+                  contactoTutor: formRespuesta.contacto
+              })
+          });
+          alert("Propuesta enviada al compañero.");
+          setRespondingId(null);
+          fetchDatosMentor();
+      } catch (error) { console.error(error); }
   };
 
   return (
@@ -209,16 +301,53 @@ const StudentDashboard = () => {
           <div className="space-y-4">
             <h3 className="font-bold text-gray-700">Historial de tus peticiones</h3>
             {misSolicitudes.length===0 && <p className="text-gray-500 italic">No has solicitado nada.</p>}
+
+            {/* MAPEO DE SOLICITUDES: actualizado para manejar POR_CONFIRMAR y ACEPTADA */}
             {misSolicitudes.map(sol => (
                 <div key={sol._id} className="bg-white border rounded p-4 flex flex-col md:flex-row justify-between items-center shadow-sm gap-4">
                    <div className="flex-1">
-                      <h4 className="font-bold text-primary">{sol.materia}: {sol.tema}</h4>
-                      <p className="text-sm text-gray-500">Estado: <span className={`font-bold ${sol.estado==='ACEPTADA'?'text-green-600':sol.estado==='PENDIENTE'?'text-yellow-600':'text-gray-600'}`}>{sol.estado}</span></p>
-                      {sol.tutorNombre && <p className="text-sm text-blue-600 mt-1 flex items-center gap-1"><CheckCircle size={14}/> Aceptado por: {sol.tutorNombre}</p>}
-                      <div className="text-gray-400 text-xs mt-1">{new Date(sol.fechaSolicitud).toLocaleDateString()}</div>
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h4 className="font-bold text-primary">{sol.materia}: {sol.tema}</h4>
+                          <div className="text-gray-400 text-xs mt-1">{new Date(sol.fechaSolicitud).toLocaleDateString()}</div>
+                        </div>
+                        <span className="text-xs font-bold px-2 py-1 rounded bg-gray-100">{sol.estado}</span>
+                      </div>
+
+                      {/* Estado POR_CONFIRMAR: mostrar propuesta del tutor con opciones Aceptar/Rechazar */}
+                      {sol.estado === 'POR_CONFIRMAR' && (
+                        <div className="mt-3 bg-blue-50 p-3 rounded border border-blue-200">
+                            <p className="text-sm text-blue-800 font-bold mb-1">¡El tutor {sol.tutorNombre} ha respondido!</p>
+                            <div className="text-sm text-gray-700 grid grid-cols-2 gap-2 mb-3">
+                                <span>📅 Fecha: <b>{sol.fechaSesion || 'Pendiente'}</b></span>
+                                <span>⏰ Hora: <b>{sol.horaSesion || 'Pendiente'}</b></span>
+                                <span className="col-span-2">📞 Contacto: <b>{sol.contactoTutor || 'No disponible'}</b></span>
+                            </div>
+                            <div className="flex gap-2">
+                                <button onClick={()=>handleConfirmarPropuesta(sol._id)} className="flex-1 bg-green-600 text-white py-1 rounded text-sm font-bold hover:bg-green-700">Aceptar Propuesta</button>
+                                <button onClick={()=>handleRechazarPropuesta(sol._id)} className="flex-1 bg-red-500 text-white py-1 rounded text-sm font-bold hover:bg-red-600">Rechazar</button>
+                            </div>
+                        </div>
+                      )}
+
+                      {/* Si ya está ACEPTADA, mostrar info de contacto y horario */}
+                      {sol.estado === 'ACEPTADA' && (
+                        <div className="mt-2 text-sm text-gray-600">
+                            <p>✅ Tutor: {sol.tutorNombre}</p>
+                            <p>📞 Contacto: {sol.contactoTutor || 'No disponible'}</p>
+                            <p>📅 {sol.fechaSesion || 'N/A'} a las {sol.horaSesion || 'N/A'}</p>
+                        </div>
+                      )}
+
+                      {/* Muestra previa de tutor asignado (si existe) */}
+                      {sol.tutorNombre && sol.estado !== 'POR_CONFIRMAR' && (
+                        <p className="text-sm text-blue-600 mt-1 flex items-center gap-1"><CheckCircle size={14}/> Aceptado por: {sol.tutorNombre}</p>
+                      )}
+
                    </div>
 
                    <div className="flex items-center">
+                        {/* Botón de constancia / estado (se conserva lógica anterior) */}
                         {sol.constanciaAutorizada ? (
                             <button onClick={()=>downloadCertificado(sol)} className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-bold flex items-center gap-2 hover:bg-blue-700 shadow">
                                 <Download size={16}/> Descargar Constancia
@@ -308,9 +437,43 @@ const StudentDashboard = () => {
                 <div className="grid gap-4">
                     {solicitudesDisponibles.length === 0 ? <p className="text-gray-500 italic">No hay solicitudes pendientes.</p> :
                     solicitudesDisponibles.map(sol => (
-                        <div key={sol._id} className="bg-white p-4 rounded shadow-sm border-l-4 border-yellow-400 flex justify-between items-center">
-                            <div><h4 className="font-bold text-gray-800">{sol.materia}: {sol.tema}</h4><p className="text-sm text-gray-600">Compañero: {sol.alumnoNombre}</p></div>
-                            <button onClick={()=>handleAceptarComoMentor(sol._id)} className="bg-purple-600 text-white px-4 py-2 rounded text-sm font-bold hover:bg-purple-700 shadow">Aceptar</button>
+                        <div key={sol._id} className="bg-white border border-l-4 border-l-yellow-400 p-4 rounded shadow-sm">
+                            {respondingId === sol._id ? (
+                                // Formulario para Responder (Fecha, Hora, Contacto)
+                                <form onSubmit={enviarRespuestaMentor} className="bg-gray-50 p-3 rounded border border-purple-200">
+                                    <h4 className="font-bold text-purple-800 mb-2 text-sm flex items-center gap-2"><Clock size={16}/> Proponer Horario</h4>
+                                    <div className="grid grid-cols-2 gap-2 mb-2">
+                                        <div>
+                                            <label className="text-xs font-bold text-gray-500">Fecha</label>
+                                            <input required type="date" className="w-full border rounded p-1 text-sm" value={formRespuesta.fecha} onChange={e=>setFormRespuesta({...formRespuesta, fecha: e.target.value})}/>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-bold text-gray-500">Hora</label>
+                                            <input required type="time" className="w-full border rounded p-1 text-sm" value={formRespuesta.hora} onChange={e=>setFormRespuesta({...formRespuesta, hora: e.target.value})}/>
+                                        </div>
+                                    </div>
+                                    <div className="mb-3">
+                                        <label className="text-xs font-bold text-gray-500 flex items-center gap-1"><Phone size={12}/> Tu Contacto (WhatsApp)</label>
+                                        <input required type="text" className="w-full border rounded p-1 text-sm" placeholder="Ej: 276 111 2233" value={formRespuesta.contacto} onChange={e=>setFormRespuesta({...formRespuesta, contacto: e.target.value})}/>
+                                    </div>
+                                    <div className="flex gap-2 justify-end">
+                                        <button type="button" onClick={()=>setRespondingId(null)} className="text-xs text-gray-500 hover:text-gray-700 border px-2 rounded bg-white">Cancelar</button>
+                                        <button type="submit" className="bg-purple-600 text-white px-3 py-1 rounded text-sm hover:bg-purple-700 shadow-sm">Enviar Propuesta</button>
+                                    </div>
+                                </form>
+                            ) : (
+                                // Vista normal con botón "Responder/Aceptar"
+                                <div className="flex justify-between items-center">
+                                    <div>
+                                        <h4 className="font-bold text-gray-800">{sol.materia}: {sol.tema}</h4>
+                                        <p className="text-sm text-gray-600">Compañero: {sol.alumnoNombre}</p>
+                                        <p className="text-xs text-gray-400 mt-1">"{sol.descripcion}"</p>
+                                    </div>
+                                    <button onClick={() => iniciarRespuestaMentor(sol)} className="bg-purple-600 text-white px-4 py-2 rounded text-sm font-bold hover:bg-purple-700 shadow">
+                                        Responder / Aceptar
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     ))}
                 </div>
